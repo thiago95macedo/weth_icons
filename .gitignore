@@ -1,0 +1,34 @@
+# Segredos e ambiente local
+.env
+.env.*
+*.pem
+*.key
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs e temporários
+*.log
+tmp/
+
+# Artefatos de execução multiagente WETH / SDD
+.worktrees/
+.agents/state/
+progress.md
+.superpowers/
+
+# Graphify (caso utilizado futuramente)
+graphify-out/
+
