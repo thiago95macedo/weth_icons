@@ -225,7 +225,7 @@
             let dataUrl = currentIcon.exportPNG(resolution);
             let link = document.createElement('a');
             link.href = dataUrl;
-            link.download = resolution === 512 ? 'icon-512.png' : 'icon.png';
+            link.download = resolution === 512 ? 'icon_hi.png' : 'icon.png';
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);

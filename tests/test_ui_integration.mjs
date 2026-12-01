@@ -64,6 +64,12 @@ function createMockElement(id, initialValue = '') {
             this.children.push(child);
             return child;
         },
+        removeChild(child) {
+            const idx = this.children.indexOf(child);
+            if (idx !== -1) this.children.splice(idx, 1);
+            return child;
+        },
+        click() {},
         addEventListener() {},
         remove() {}
     };
@@ -89,7 +95,9 @@ function loadStudioContext() {
         catalogCounter: createMockElement('catalogCounter')
     };
 
+    const createdLinks = [];
     const documentMock = {
+        body: createMockElement('body'),
         addEventListener() {},
         getElementById(id) {
             return elements[id] || null;
@@ -98,7 +106,9 @@ function loadStudioContext() {
             return [];
         },
         createElement(tag) {
-            return createMockElement(tag);
+            const el = createMockElement(tag);
+            if (tag === 'a') createdLinks.push(el);
+            return el;
         },
         createDocumentFragment() {
             return {
@@ -127,6 +137,12 @@ function loadStudioContext() {
             Object.assign(this, settings);
         }
         draw() {}
+        exportPNG(resolution) {
+            return `data:image/png;base64,mock-${resolution}`;
+        }
+        async generateSVG(size) {
+            return `<svg viewBox="0 0 ${size} ${size}"></svg>`;
+        }
     }
     MockWethIcon.FAMILIES = FAMILIES;
     MockWethIcon.getFamilyConfig = (name) => FAMILIES.find((f) => f.name === name) || FAMILIES[0];
@@ -154,12 +170,17 @@ function loadStudioContext() {
         document: documentMock,
         WETH_ICON: MockWethIcon,
         MATERIAL_ICONS_CATALOG: catalogMock,
+        Blob,
+        URL: {
+            createObjectURL: () => 'blob:mock-svg',
+            revokeObjectURL: () => {}
+        },
         setTimeout,
         clearTimeout
     };
     vm.createContext(context);
     vm.runInContext(extractInlineScript(html), context);
-    return { context, elements };
+    return { context, elements, createdLinks };
 }
 
 test('index.html loads all 8 Google Fonts icon families in <head>', () => {
@@ -314,4 +335,20 @@ test('getCurrentIconInstance and generate forward icon_version from catalog icon
     context.generate();
     assert.equal(context.getCurrentIconInstance().icon_version, null);
     assert.equal(context.WETH_ICON.lastFetchCall.options.version, null);
+});
+
+test('downloadPNG(128), downloadPNGHi()/downloadPNG(512) and downloadSVG() use expected filenames', async () => {
+    const { context, createdLinks } = loadStudioContext();
+
+    context.downloadPNG(128);
+    assert.equal(createdLinks.at(-1).download, 'icon.png');
+
+    context.downloadPNGHi();
+    assert.equal(createdLinks.at(-1).download, 'icon_hi.png');
+
+    context.downloadPNG(512);
+    assert.equal(createdLinks.at(-1).download, 'icon_hi.png');
+
+    await context.downloadSVG();
+    assert.equal(createdLinks.at(-1).download, 'icon.svg');
 });
