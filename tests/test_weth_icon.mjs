@@ -68,6 +68,7 @@ test('constructor preserves backward-compatible defaults and new axis defaults',
     assert.equal(icon.icon_fill, '0');
     assert.equal(icon.icon_grad, '0');
     assert.equal(icon.icon_opsz, '24');
+    assert.equal(icon.icon_version, null);
     assert.equal(icon.icon_width, '200');
     assert.equal(icon.font_size, '140');
 });
@@ -118,6 +119,36 @@ test('buildGstaticUrls builds variable axis variants and classic default URL', (
     assert.deepEqual(Array.from(classicUrls), [
         'https://fonts.gstatic.com/s/i/short-term/release/materialiconstwotone/home/default/24px.svg'
     ]);
+
+    const versionedClassicUrls = WETH_ICON.buildGstaticUrls('home', 'Material Icons Two Tone', {
+        version: 15
+    });
+    assert.deepEqual(Array.from(versionedClassicUrls), [
+        'https://fonts.gstatic.com/s/i/materialiconstwotone/home/v15/24px.svg',
+        'https://fonts.gstatic.com/s/i/short-term/release/materialiconstwotone/home/default/24px.svg'
+    ]);
+
+    const optionsFirstUrls = WETH_ICON.buildGstaticUrls('home', {
+        family: 'Material Icons',
+        version: '16'
+    });
+    assert.deepEqual(Array.from(optionsFirstUrls), [
+        'https://fonts.gstatic.com/s/i/materialicons/home/v16/24px.svg',
+        'https://fonts.gstatic.com/s/i/short-term/release/materialicons/home/default/24px.svg'
+    ]);
+});
+
+test('buildGstaticUrls resolves classic version from global MATERIAL_ICONS_CATALOG when omitted', () => {
+    const WETH_ICON = loadWethIcon({
+        MATERIAL_ICONS_CATALOG: {
+            icons: [{ n: 'home', c: 'hm', t: 'home', f: 255, v: 15 }]
+        }
+    });
+    const urls = WETH_ICON.buildGstaticUrls('home', 'Material Icons Outlined');
+    assert.deepEqual(Array.from(urls), [
+        'https://fonts.gstatic.com/s/i/materialiconsoutlined/home/v15/24px.svg',
+        'https://fonts.gstatic.com/s/i/short-term/release/materialiconsoutlined/home/default/24px.svg'
+    ]);
 });
 
 test('parseSvgVector preserves Two Tone opacity and strips fill="none" spacer elements', () => {
@@ -150,9 +181,11 @@ test('fetchVectorPath supports legacy weight signature and options object, and g
         icon_class: 'home',
         icon_text: 'home',
         font_family: 'Material Icons Two Tone',
-        font_color: '#ff0000'
+        font_color: '#ff0000',
+        icon_version: 15
     });
     const svg = await icon.generateSVG(50);
+    assert.ok(requestedUrls.includes('https://fonts.gstatic.com/s/i/materialiconstwotone/home/v15/24px.svg'));
     assert.ok(svg.includes('opacity=".3"'));
     assert.ok(svg.includes('fill="#ff0000"'));
     assert.ok(!svg.includes('M0 0h24v24H0V0z'));

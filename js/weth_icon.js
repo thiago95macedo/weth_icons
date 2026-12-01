@@ -26,6 +26,7 @@ class WETH_ICON {
         this.icon_fill = "0";
         this.icon_grad = "0";
         this.icon_opsz = "24";
+        this.icon_version = null;
         this.icon_background = "#05285B";
         this.icon_class = "person";
         this.icon_width = "200"; // Tamanho fixo do ícone
@@ -293,13 +294,39 @@ class WETH_ICON {
         }
     }
 
-    static buildGstaticUrls(iconName, familyName = "Material Symbols Outlined", options = {}) {
+    static _resolveCatalogIconVersion(cleanName) {
+        if (typeof MATERIAL_ICONS_CATALOG !== "undefined" && MATERIAL_ICONS_CATALOG && Array.isArray(MATERIAL_ICONS_CATALOG.icons)) {
+            const entry = MATERIAL_ICONS_CATALOG.icons.find(item => item && item.n === cleanName);
+            if (entry && entry.v != null) {
+                return entry.v;
+            }
+        }
+        return null;
+    }
+
+    static buildGstaticUrls(iconName, familyNameOrOptions = "Material Symbols Outlined", maybeOptions = {}) {
         const cleanName = (iconName || "person").trim().toLowerCase();
+        const isOptionsFirst = typeof familyNameOrOptions === "object" && familyNameOrOptions !== null;
+        const options = isOptionsFirst ? familyNameOrOptions : (maybeOptions || {});
+        const familyName = isOptionsFirst
+            ? (options.family || "Material Symbols Outlined")
+            : (familyNameOrOptions || "Material Symbols Outlined");
         const family = WETH_ICON.getFamilyConfig(familyName);
-        const base = `https://fonts.gstatic.com/s/i/short-term/release/${family.slug}/${cleanName}`;
+        const shortTermBase = `https://fonts.gstatic.com/s/i/short-term/release/${family.slug}/${cleanName}`;
 
         if (!family.variable) {
-            return [`${base}/default/24px.svg`];
+            const version = options.version != null
+                ? options.version
+                : WETH_ICON._resolveCatalogIconVersion(cleanName);
+            const fallbackUrl = `${shortTermBase}/default/24px.svg`;
+            if (version != null && String(version).trim() !== "") {
+                const cleanVersion = String(version).trim().replace(/^v/i, "");
+                return [
+                    `https://fonts.gstatic.com/s/i/${family.slug}/${cleanName}/v${cleanVersion}/24px.svg`,
+                    fallbackUrl
+                ];
+            }
+            return [fallbackUrl];
         }
 
         const weight = String(options.weight || "300");
@@ -314,10 +341,10 @@ class WETH_ICON {
 
         const variant = parts.length > 0 ? parts.join("") : "default";
         const candidates = [
-            `${base}/${variant}/${opsz}px.svg`,
-            `${base}/${variant}/24px.svg`,
-            `${base}/wght${weight}/24px.svg`,
-            `${base}/default/24px.svg`
+            `${shortTermBase}/${variant}/${opsz}px.svg`,
+            `${shortTermBase}/${variant}/24px.svg`,
+            `${shortTermBase}/wght${weight}/24px.svg`,
+            `${shortTermBase}/default/24px.svg`
         ];
 
         return [...new Set(candidates)];
@@ -417,8 +444,11 @@ class WETH_ICON {
         const fill = family.variable ? String(opts.fill ?? "0") : "0";
         const grad = family.variable ? String(opts.grad ?? "0") : "0";
         const opsz = family.variable ? String(opts.opsz || "24") : "24";
+        const version = !family.variable
+            ? (opts.version != null ? opts.version : WETH_ICON._resolveCatalogIconVersion(cleanName))
+            : null;
 
-        const cacheKey = `${family.slug}_${cleanName}_w${weight}_f${fill}_g${grad}_o${opsz}`;
+        const cacheKey = `${family.slug}_${cleanName}_w${weight}_f${fill}_g${grad}_o${opsz}_v${version ?? "default"}`;
 
         if (!WETH_ICON._vectorCache) {
             WETH_ICON._vectorCache = {};
@@ -427,7 +457,7 @@ class WETH_ICON {
             return WETH_ICON._vectorCache[cacheKey];
         }
 
-        const urls = WETH_ICON.buildGstaticUrls(cleanName, family.name, { weight, fill, grad, opsz });
+        const urls = WETH_ICON.buildGstaticUrls(cleanName, family.name, { weight, fill, grad, opsz, version });
 
         for (const url of urls) {
             try {
@@ -465,7 +495,8 @@ class WETH_ICON {
             weight: effectiveWeight,
             fill: this.icon_fill,
             grad: this.icon_grad,
-            opsz: this.icon_opsz
+            opsz: this.icon_opsz,
+            version: this.icon_version
         });
 
         let iconSvgContent = "";
