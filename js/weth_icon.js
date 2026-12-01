@@ -1,9 +1,32 @@
 class WETH_ICON {
+    static FAMILIES = [
+        { name: "Material Symbols Outlined", bit: 1, slug: "materialsymbolsoutlined", variable: true },
+        { name: "Material Symbols Rounded", bit: 2, slug: "materialsymbolsrounded", variable: true },
+        { name: "Material Symbols Sharp", bit: 4, slug: "materialsymbolssharp", variable: true },
+        { name: "Material Icons", bit: 8, slug: "materialicons", variable: false },
+        { name: "Material Icons Outlined", bit: 16, slug: "materialiconsoutlined", variable: false },
+        { name: "Material Icons Round", bit: 32, slug: "materialiconsround", variable: false },
+        { name: "Material Icons Sharp", bit: 64, slug: "materialiconssharp", variable: false },
+        { name: "Material Icons Two Tone", bit: 128, slug: "materialiconstwotone", variable: false }
+    ];
+
+    static getFamilyConfig(familyName) {
+        return WETH_ICON.FAMILIES.find(f => f.name === familyName) || WETH_ICON.FAMILIES[0];
+    }
+
+    static buildVariationSettings({ fill = "0", weight = "300", grad = "0", opsz = "24" } = {}) {
+        return `'FILL' ${fill}, 'wght' ${weight}, 'GRAD' ${grad}, 'opsz' ${opsz}`;
+    }
+
     constructor(settings) {
         // Valores padrão
         this.font_color = "#ffffff";
         this.font_family = "Material Symbols Outlined";
         this.font_weight = "300"; // Light por padrão
+        this.icon_fill = "0";
+        this.icon_grad = "0";
+        this.icon_opsz = "24";
+        this.icon_version = null;
         this.icon_background = "#05285B";
         this.icon_class = "person";
         this.icon_width = "200"; // Tamanho fixo do ícone
@@ -21,15 +44,43 @@ class WETH_ICON {
             Object.assign(this, settingsCopy);
         }
 
-        if (settings != null && !("icon_text" in settings)) {
+        if (!("icon_text" in (settings || {}))) {
             this.icon_class = this._normalizeIconClass(this.icon_class);
-            let ufw = this._getUnicodeAndFontWeight(this.icon_class);
-            this.icon_text = ufw[0];
+            if (settings != null) {
+                let ufw = this._getUnicodeAndFontWeight(this.icon_class);
+                this.icon_text = ufw[0];
+            } else {
+                this.icon_text = this.icon_class;
+            }
         }
 
         this._canvas = false;
         this._ctx = false;
         this._isFontLoaded = false;
+    }
+
+    _getEffectiveWeight() {
+        const family = WETH_ICON.getFamilyConfig(this.font_family);
+        return family.variable ? String(this.font_weight || "300") : "400";
+    }
+
+    _getVariationSettings() {
+        const family = WETH_ICON.getFamilyConfig(this.font_family);
+        if (!family.variable) {
+            return "normal";
+        }
+        return WETH_ICON.buildVariationSettings({
+            fill: this.icon_fill ?? "0",
+            weight: this.font_weight || "300",
+            grad: this.icon_grad ?? "0",
+            opsz: this.icon_opsz || "24"
+        });
+    }
+
+    _applyFontVariationSettings(canvas) {
+        if (canvas && canvas.style) {
+            canvas.style.fontVariationSettings = this._getVariationSettings();
+        }
     }
 
     _normalizeIconClass(iconClass) {
@@ -45,8 +96,11 @@ class WETH_ICON {
 
     _draw(element) {
         this._setUp();
+        const container = document.getElementById(element);
+        if (container) {
+            container.appendChild(this.canvas);
+        }
         this._drawScene(this._ctx);
-        document.getElementById(element).appendChild(this.canvas);
     }
 
     _drawScene(ctx) {
@@ -61,13 +115,14 @@ class WETH_ICON {
         this.canvas.setAttribute("class", "weth-icon-canvas");
         this.canvas.height = this.icon_width;
         this.canvas.width = this.icon_width;
+        this._applyFontVariationSettings(this.canvas);
         this._ctx = this.canvas.getContext("2d");
 
         // Limpar canvas e garantir transparência
         this._ctx.clearRect(0, 0, this.icon_width, this.icon_width);
         this._ctx.globalAlpha = 1.0; // Garantir opacidade total
 
-        this._ctx.font = `${this.font_weight} ${this.font_size}px "${this.font_family}"`;
+        this._ctx.font = `${this._getEffectiveWeight()} ${this.font_size}px "${this.font_family}"`;
     }
 
     _setBackground(ctx = this._ctx) {
@@ -96,15 +151,17 @@ class WETH_ICON {
 
     _setText(ctx = this._ctx) {
         // Centralização vertical óptica calibrada para em-square de Material Symbols
-        let centerX = parseInt(this.icon_width) / 2;
-        let centerY = (parseInt(this.icon_width) / 2) + Math.round(parseInt(this.font_size) * 0.093);
+        const isVariable = WETH_ICON.getFamilyConfig(this.font_family).variable;
+        const centerX = parseInt(this.icon_width) / 2;
+        const offsetRatio = isVariable ? 0.093 : 0;
+        const centerY = (parseInt(this.icon_width) / 2) + Math.round(parseInt(this.font_size) * offsetRatio);
         this._drawText(ctx, this.icon_text, this.font_color, centerX, centerY, this.font_size);
     }
 
     _drawText(ctx, text, color, centerX, centerY, font_size) {
         ctx.save();
         ctx.fillStyle = color;
-        ctx.font = `${this.font_weight} ${font_size}px "${this.font_family}"`;
+        ctx.font = `${this._getEffectiveWeight()} ${font_size}px "${this.font_family}"`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(`${text}`, centerX, centerY);
@@ -198,56 +255,200 @@ class WETH_ICON {
     }
 
     _getUnicodeAndFontWeight(iconName) {
-        // Para Material Icons, criamos um elemento span com a classe material-symbols-outlined
-        let tempSpan = document.createElement('span');
-        tempSpan.className = 'material-symbols-outlined';
-        tempSpan.textContent = iconName;
-        tempSpan.style.fontFamily = 'Material Symbols Outlined';
-        tempSpan.style.fontSize = '1px';
-        tempSpan.style.visibility = 'hidden';
-        tempSpan.style.position = 'absolute';
-        tempSpan.style.left = '-9999px';
-
-        document.body.appendChild(tempSpan);
-
-        // Para Material Icons, o texto é o próprio nome do ícone
-        let char = iconName;
-        let font_weight = window.getComputedStyle(tempSpan).getPropertyValue("font-weight");
-
-        document.body.removeChild(tempSpan);
-
-        console.log("Ícone:", iconName, "Texto:", char, "Peso:", font_weight);
-
-        if (!char || char.length === 0) {
+        if (!iconName || String(iconName).trim().length === 0) {
             console.warn("Nome de ícone inválido:", iconName);
-            char = 'person';
+            return ["person", this._getEffectiveWeight()];
         }
-
-        return [char, font_weight];
+        return [String(iconName).trim(), this._getEffectiveWeight()];
     }
 
     exportPNG(resolution = 128) {
         const offCanvas = document.createElement("canvas");
         offCanvas.width = resolution;
         offCanvas.height = resolution;
+        offCanvas.style.position = "fixed";
+        offCanvas.style.left = "-9999px";
+        offCanvas.style.visibility = "hidden";
+        this._applyFontVariationSettings(offCanvas);
+
         const offCtx = offCanvas.getContext("2d");
+        let attached = false;
+        try {
+            if (typeof document !== "undefined" && document.body) {
+                document.body.appendChild(offCanvas);
+                attached = true;
+            }
+            offCtx.clearRect(0, 0, resolution, resolution);
+            offCtx.save();
+            const scale = resolution / parseInt(this.icon_width);
+            offCtx.scale(scale, scale);
 
-        offCtx.clearRect(0, 0, resolution, resolution);
-        offCtx.save();
-        const scale = resolution / parseInt(this.icon_width);
-        offCtx.scale(scale, scale);
+            this._drawScene(offCtx);
+            offCtx.restore();
 
-        this._drawScene(offCtx);
-        offCtx.restore();
-
-        return offCanvas.toDataURL("image/png");
+            return offCanvas.toDataURL("image/png");
+        } finally {
+            if (attached && document.body) {
+                document.body.removeChild(offCanvas);
+            }
+        }
     }
 
-    static async fetchVectorPath(iconName, weight = '300') {
-        if (!iconName) iconName = 'person';
-        iconName = iconName.trim().toLowerCase();
-        const weightTag = weight ? `wght${weight}` : 'wght300';
-        const cacheKey = `${iconName}_${weightTag}`;
+    static _resolveCatalogIconVersion(cleanName) {
+        if (typeof MATERIAL_ICONS_CATALOG !== "undefined" && MATERIAL_ICONS_CATALOG && Array.isArray(MATERIAL_ICONS_CATALOG.icons)) {
+            const entry = MATERIAL_ICONS_CATALOG.icons.find(item => item && item.n === cleanName);
+            if (entry && entry.v != null) {
+                return entry.v;
+            }
+        }
+        return null;
+    }
+
+    static buildGstaticUrls(iconName, familyNameOrOptions = "Material Symbols Outlined", maybeOptions = {}) {
+        const cleanName = (iconName || "person").trim().toLowerCase();
+        const isOptionsFirst = typeof familyNameOrOptions === "object" && familyNameOrOptions !== null;
+        const options = isOptionsFirst ? familyNameOrOptions : (maybeOptions || {});
+        const familyName = isOptionsFirst
+            ? (options.family || "Material Symbols Outlined")
+            : (familyNameOrOptions || "Material Symbols Outlined");
+        const family = WETH_ICON.getFamilyConfig(familyName);
+        const shortTermBase = `https://fonts.gstatic.com/s/i/short-term/release/${family.slug}/${cleanName}`;
+
+        if (!family.variable) {
+            const version = options.version != null
+                ? options.version
+                : WETH_ICON._resolveCatalogIconVersion(cleanName);
+            const fallbackUrl = `${shortTermBase}/default/24px.svg`;
+            if (version != null && String(version).trim() !== "") {
+                const cleanVersion = String(version).trim().replace(/^v/i, "");
+                return [
+                    `https://fonts.gstatic.com/s/i/${family.slug}/${cleanName}/v${cleanVersion}/24px.svg`,
+                    fallbackUrl
+                ];
+            }
+            return [fallbackUrl];
+        }
+
+        const weight = String(options.weight || "300");
+        const fill = String(options.fill ?? "0");
+        const grad = String(options.grad ?? "0");
+        const opsz = String(options.opsz || "24");
+
+        const parts = [];
+        if (weight !== "400") parts.push(`wght${weight}`);
+        if (grad !== "0") parts.push(`grad${grad.replace("-", "N")}`);
+        if (fill === "1") parts.push("fill1");
+
+        const variant = parts.length > 0 ? parts.join("") : "default";
+        const candidates = [
+            `${shortTermBase}/${variant}/${opsz}px.svg`,
+            `${shortTermBase}/${variant}/24px.svg`,
+            `${shortTermBase}/wght${weight}/24px.svg`,
+            `${shortTermBase}/default/24px.svg`
+        ];
+
+        return [...new Set(candidates)];
+    }
+
+    static parseSvgVector(svgText) {
+        if (!svgText || typeof svgText !== "string") return null;
+
+        const vbMatch = svgText.match(/viewBox=["']([^"']+)["']/i);
+        const viewBox = vbMatch ? vbMatch[1] : "0 -960 960 960";
+        const allowedAttrs = [
+            "d", "cx", "cy", "r", "rx", "ry", "x", "y",
+            "width", "height", "points", "x1", "y1", "x2", "y2",
+            "opacity", "fill-opacity", "fill-rule", "clip-rule"
+        ];
+        const shapeTags = ["path", "circle", "rect", "polygon", "polyline", "ellipse", "line"];
+        const elements = [];
+
+        if (typeof DOMParser !== "undefined") {
+            try {
+                const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+                const svgEl = doc.querySelector("svg");
+                if (svgEl) {
+                    const nodes = svgEl.querySelectorAll(shapeTags.join(","));
+                    for (const node of nodes) {
+                        const fillAttr = node.getAttribute("fill");
+                        if (fillAttr && fillAttr.trim().toLowerCase() === "none") continue;
+                        const attrs = {};
+                        for (const key of allowedAttrs) {
+                            const val = node.getAttribute(key);
+                            if (val !== null) attrs[key] = val;
+                        }
+                        if (Object.keys(attrs).length > 0) {
+                            elements.push({ tag: node.tagName.toLowerCase(), attrs });
+                        }
+                    }
+                    if (elements.length > 0) {
+                        const firstPath = elements.find(el => el.tag === "path" && el.attrs.d);
+                        return {
+                            viewBox: svgEl.getAttribute("viewBox") || viewBox,
+                            elements,
+                            d: firstPath ? firstPath.attrs.d : undefined
+                        };
+                    }
+                }
+            } catch (err) {
+                // Fallback para parser regex
+            }
+        }
+
+        const tagRegex = new RegExp(`<(${shapeTags.join("|")})\\b([^>]*)/?>`, "gi");
+        const attrRegex = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+        let match;
+        while ((match = tagRegex.exec(svgText)) !== null) {
+            const tag = match[1].toLowerCase();
+            const rawAttrs = match[2] || "";
+            const parsedAttrs = {};
+            let attrMatch;
+            attrRegex.lastIndex = 0;
+            while ((attrMatch = attrRegex.exec(rawAttrs)) !== null) {
+                parsedAttrs[attrMatch[1].toLowerCase()] = attrMatch[2] ?? attrMatch[3] ?? "";
+            }
+            if (parsedAttrs.fill && parsedAttrs.fill.trim().toLowerCase() === "none") {
+                continue;
+            }
+            const attrs = {};
+            for (const key of allowedAttrs) {
+                if (parsedAttrs[key] !== undefined) {
+                    attrs[key] = parsedAttrs[key];
+                }
+            }
+            if (Object.keys(attrs).length > 0) {
+                elements.push({ tag, attrs });
+            }
+        }
+
+        if (elements.length === 0) return null;
+        const firstPath = elements.find(el => el.tag === "path" && el.attrs.d);
+        return {
+            viewBox,
+            elements,
+            d: firstPath ? firstPath.attrs.d : undefined
+        };
+    }
+
+    static async fetchVectorPath(iconName, optionsOrWeight = "300") {
+        if (!iconName) iconName = "person";
+        const cleanName = iconName.trim().toLowerCase();
+
+        const opts = (typeof optionsOrWeight === "object" && optionsOrWeight !== null)
+            ? optionsOrWeight
+            : { weight: optionsOrWeight || "300" };
+
+        const familyName = opts.family || "Material Symbols Outlined";
+        const family = WETH_ICON.getFamilyConfig(familyName);
+        const weight = family.variable ? String(opts.weight || "300") : "400";
+        const fill = family.variable ? String(opts.fill ?? "0") : "0";
+        const grad = family.variable ? String(opts.grad ?? "0") : "0";
+        const opsz = family.variable ? String(opts.opsz || "24") : "24";
+        const version = !family.variable
+            ? (opts.version != null ? opts.version : WETH_ICON._resolveCatalogIconVersion(cleanName))
+            : null;
+
+        const cacheKey = `${family.slug}_${cleanName}_w${weight}_f${fill}_g${grad}_o${opsz}_v${version ?? "default"}`;
 
         if (!WETH_ICON._vectorCache) {
             WETH_ICON._vectorCache = {};
@@ -256,26 +457,17 @@ class WETH_ICON {
             return WETH_ICON._vectorCache[cacheKey];
         }
 
-        // Tenta primeiro carregar a variante com a espessura exata (ex.: wght300), com fallback para default
-        const urls = [
-            `https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/${iconName}/${weightTag}/24px.svg`,
-            `https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/${iconName}/default/24px.svg`
-        ];
+        const urls = WETH_ICON.buildGstaticUrls(cleanName, family.name, { weight, fill, grad, opsz, version });
 
         for (const url of urls) {
             try {
                 const resp = await fetch(url);
                 if (resp.ok) {
                     const text = await resp.text();
-                    const vbMatch = text.match(/viewBox=["']([^"']+)["']/i);
-                    const pathMatch = text.match(/<path[^>]*\bd=["']([^"']+)["']/i);
-                    if (pathMatch) {
-                        const data = {
-                            viewBox: vbMatch ? vbMatch[1] : '0 -960 960 960',
-                            d: pathMatch[1]
-                        };
-                        WETH_ICON._vectorCache[cacheKey] = data;
-                        return data;
+                    const parsed = WETH_ICON.parseSvgVector(text);
+                    if (parsed) {
+                        WETH_ICON._vectorCache[cacheKey] = parsed;
+                        return parsed;
                     }
                 }
             } catch (err) {
@@ -283,7 +475,7 @@ class WETH_ICON {
             }
         }
 
-        console.warn(`[WETH_ICON] Não foi possível carregar vetor do ícone '${iconName}' (peso: ${weightTag})`);
+        console.warn(`[WETH_ICON] Não foi possível carregar vetor do ícone '${cleanName}' (${family.slug})`);
         return null;
     }
 
@@ -297,14 +489,26 @@ class WETH_ICON {
         const iconSize = (size * 0.70).toFixed(2);
         const offset = ((size - parseFloat(iconSize)) / 2).toFixed(2);
 
-        // Obtém o path vetorial real do ícone oficial com a espessura calibrada (Light 300)
-        const iconVector = await WETH_ICON.fetchVectorPath(this.icon_class, this.font_weight || '300');
+        const effectiveWeight = this._getEffectiveWeight();
+        const iconVector = await WETH_ICON.fetchVectorPath(this.icon_class, {
+            family: this.font_family,
+            weight: effectiveWeight,
+            fill: this.icon_fill,
+            grad: this.icon_grad,
+            opsz: this.icon_opsz,
+            version: this.icon_version
+        });
 
-        let iconSvgContent = '';
-        if (iconVector && iconVector.d) {
+        let iconSvgContent = "";
+        if (iconVector && Array.isArray(iconVector.elements) && iconVector.elements.length > 0) {
+            const innerElements = iconVector.elements.map(el => {
+                const attrPairs = Object.entries(el.attrs).map(([k, v]) => `${k}="${v}"`);
+                attrPairs.push(`fill="${this.font_color}"`);
+                return `<${el.tag} ${attrPairs.join(" ")}/>`;
+            }).join("\n            ");
             iconSvgContent = `
         <svg x="${offset}" y="${offset}" width="${iconSize}" height="${iconSize}" viewBox="${iconVector.viewBox}">
-            <path d="${iconVector.d}" fill="${this.font_color}"/>
+            ${innerElements}
         </svg>`;
         } else {
             // Fallback caso ocorra falha de rede
@@ -313,8 +517,8 @@ class WETH_ICON {
             const centerY = (size / 2).toFixed(1);
             iconSvgContent = `
         <text x="${centerX}" y="${centerY}" text-anchor="middle" dominant-baseline="central"
-              font-family="'Material Symbols Outlined'" font-size="${fontSize}"
-              font-weight="${this.font_weight}" fill="${this.font_color}">${this.icon_text}</text>`;
+              font-family="'${this.font_family}'" font-size="${fontSize}"
+              font-weight="${effectiveWeight}" fill="${this.font_color}">${this.icon_text}</text>`;
         }
 
         return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
@@ -335,4 +539,8 @@ class WETH_ICON {
     </g>
 </svg>`;
     }
+}
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = WETH_ICON;
 }
