@@ -19,6 +19,18 @@ from pathlib import Path
 METADATA_URL = "https://fonts.google.com/metadata/icons?key=material_symbols&incomplete=true"
 CODEPOINTS_URL = "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsOutlined%5BFILL%2CGRAD%2Copsz%2Cwght%5D.codepoints"
 
+# Registro oficial das 8 famílias Google Fonts e seus bits no bitmask
+FAMILIES = [
+    {"id": "materialsymbolsoutlined", "name": "Material Symbols Outlined", "bit": 1, "variable": True},
+    {"id": "materialsymbolsrounded", "name": "Material Symbols Rounded", "bit": 2, "variable": True},
+    {"id": "materialsymbolssharp", "name": "Material Symbols Sharp", "bit": 4, "variable": True},
+    {"id": "materialicons", "name": "Material Icons", "bit": 8, "variable": False},
+    {"id": "materialiconsoutlined", "name": "Material Icons Outlined", "bit": 16, "variable": False},
+    {"id": "materialiconsround", "name": "Material Icons Round", "bit": 32, "variable": False},
+    {"id": "materialiconssharp", "name": "Material Icons Sharp", "bit": 64, "variable": False},
+    {"id": "materialiconstwotone", "name": "Material Icons Two Tone", "bit": 128, "variable": False},
+]
+
 # Categorias oficiais em português (palavra única, padrão WETH)
 CATEGORIES = {
     "actions": "Ações",
@@ -180,6 +192,72 @@ def fetch_url(url: str) -> str:
         return resp.read().decode("utf-8")
 
 
+def compute_family_mask(unsupported_families: list) -> int:
+    """Calcula o bitmask de 8 bits das famílias suportadas pelo ícone."""
+    unsupported = set(unsupported_families or [])
+    return sum(f["bit"] for f in FAMILIES if f["name"] not in unsupported)
+
+
+SYMBOLS_MASK = 7
+CLASSIC_MASK = 248
+
+
+def build_catalog(all_meta_icons: list, code_icons: list) -> dict:
+    """Constrói a estrutura completa do catálogo com metadados de famílias e bitmask."""
+    processed = {}
+
+    # 1. Todos os ícones dos metadados do Google Fonts com suporte em pelo menos 1 família
+    for item in all_meta_icons:
+        name = item["name"]
+        mask = compute_family_mask(item.get("unsupported_families", []))
+        if mask <= 0:
+            continue
+        raw_cats = item.get("categories") or ["UI actions"]
+        raw_cat = raw_cats[0]
+        cat_code = RAW_CATEGORY_MAP.get(raw_cat, "ui")
+        tags = clean_tags(name, item.get("tags", []))
+        version = item.get("version")
+
+        if name in processed:
+            existing = processed[name]
+            # Preserva a categoria do registro Material Symbols quando disponível
+            if (mask & SYMBOLS_MASK) != 0 and (existing["f"] & SYMBOLS_MASK) == 0:
+                existing["c"] = cat_code
+            existing["t"] = " ".join(sorted(set(existing["t"].split()) | set(tags.split())))
+            existing["f"] |= mask
+            if (mask & CLASSIC_MASK) != 0 and version is not None:
+                existing["v"] = int(version)
+        else:
+            entry = {
+                "n": name,
+                "c": cat_code,
+                "t": tags,
+                "f": mask,
+            }
+            if (mask & CLASSIC_MASK) != 0 and version is not None:
+                entry["v"] = int(version)
+            processed[name] = entry
+
+    # 2. Ícones presentes no conjunto de codepoints (garante bit 1 = Material Symbols Outlined)
+    for name in code_icons:
+        if name in processed:
+            processed[name]["f"] |= 1
+        else:
+            processed[name] = {
+                "n": name,
+                "c": "ui",
+                "t": clean_tags(name, []),
+                "f": 1,
+            }
+
+    sorted_icons = [processed[k] for k in sorted(processed.keys())]
+    return {
+        "families": FAMILIES,
+        "categories": CATEGORIES,
+        "icons": sorted_icons,
+    }
+
+
 def main():
     workspace_root = Path(__file__).resolve().parent.parent
     target_catalog_file = workspace_root / "js" / "material_icons_catalog.js"
@@ -200,54 +278,9 @@ def main():
     code_icons = [line.split()[0] for line in raw_codes.splitlines() if line.strip()]
     print(f"    -> {len(code_icons)} glifos na fonte MaterialSymbolsOutlined.")
 
-    meta_symbols = {}
-    meta_legacy = {}
-    for i in all_meta_icons:
-        name = i["name"]
-        if "Material Symbols Outlined" not in i.get("unsupported_families", []):
-            meta_symbols[name] = i
-        else:
-            meta_legacy[name] = i
-
-    processed = {}
-    cat_distribution = Counter()
-
-    # 1. Ícones principais do Material Symbols (metadados oficiais)
-    for name, item in meta_symbols.items():
-        raw_cat = item.get("categories", ["UI actions"])[0]
-        cat_code = RAW_CATEGORY_MAP.get(raw_cat, "ui")
-        tags = clean_tags(name, item.get("tags", []))
-        processed[name] = {
-            "n": name,
-            "c": cat_code,
-            "t": tags
-        }
-        cat_distribution[cat_code] += 1
-
-    # 2. Ícones presentes no conjunto de codepoints (garante auto_awesome, access_time, etc)
-    for name in code_icons:
-        if name not in processed:
-            if name in meta_legacy:
-                item = meta_legacy[name]
-                raw_cat = item.get("categories", ["ui"])[0]
-                cat_code = RAW_CATEGORY_MAP.get(raw_cat, "ui")
-                tags = clean_tags(name, item.get("tags", []))
-            else:
-                cat_code = "ui"
-                tags = clean_tags(name, [])
-            processed[name] = {
-                "n": name,
-                "c": cat_code,
-                "t": tags
-            }
-            cat_distribution[cat_code] += 1
-
-    sorted_icons = [processed[k] for k in sorted(processed.keys())]
-
-    catalog_data = {
-        "categories": CATEGORIES,
-        "icons": sorted_icons
-    }
+    catalog_data = build_catalog(all_meta_icons, code_icons)
+    sorted_icons = catalog_data["icons"]
+    cat_distribution = Counter(icon["c"] for icon in sorted_icons)
 
     print("3/3 Gravando catálogo em js/material_icons_catalog.js...")
     js_content = "const MATERIAL_ICONS_CATALOG = " + json.dumps(catalog_data, ensure_ascii=False, separators=(",", ":")) + ";\n"
@@ -257,6 +290,10 @@ def main():
     print("------------------------------------------------------------")
     print(f"Sucesso! Catálogo atualizado com {len(sorted_icons)} ícones!")
     print(f"Tamanho do arquivo: {file_size_kb:.1f} KB")
+    print("Distribuição por família:")
+    for fam in FAMILIES:
+        fam_count = sum(1 for icon in sorted_icons if icon["f"] & fam["bit"])
+        print(f"  - {fam['name'].ljust(28)} (bit {str(fam['bit']).rjust(3)}): {fam_count} ícones")
     print("Distribuição por categoria:")
     for cat_code, count in cat_distribution.most_common():
         cat_label = CATEGORIES.get(cat_code, cat_code)
