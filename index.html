@@ -184,6 +184,9 @@
             }
             const cfg = resolveFamilyConfig(getActiveFamilyName());
             const axes = getAxisValues();
+            const iconMeta = (typeof MATERIAL_ICONS_CATALOG !== 'undefined' && Array.isArray(MATERIAL_ICONS_CATALOG.icons))
+                ? MATERIAL_ICONS_CATALOG.icons.find(i => i.n === iconValue)
+                : null;
             return new WETH_ICON({
                 'font_color': document.getElementById('iconFontColor').value,
                 'font_family': cfg.name,
@@ -191,6 +194,7 @@
                 'icon_fill': axes.fill,
                 'icon_grad': axes.grad,
                 'icon_opsz': axes.opsz,
+                'icon_version': (iconMeta && iconMeta.v != null) ? iconMeta.v : null,
                 'icon_background': document.getElementById('iconBackgroundColor').value,
                 'icon_class': iconValue,
                 'icon_width': '200',
@@ -208,7 +212,8 @@
                     weight: currentIcon.font_weight || '300',
                     fill: currentIcon.icon_fill || '0',
                     grad: currentIcon.icon_grad || '0',
-                    opsz: currentIcon.icon_opsz || '24'
+                    opsz: currentIcon.icon_opsz || '24',
+                    version: currentIcon.icon_version
                 });
             }
         }

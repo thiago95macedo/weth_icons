@@ -132,15 +132,19 @@ function loadStudioContext() {
     MockWethIcon.getFamilyConfig = (name) => FAMILIES.find((f) => f.name === name) || FAMILIES[0];
     MockWethIcon.buildVariationSettings = ({ fill = '0', weight = '300', grad = '0', opsz = '24' } = {}) =>
         `'FILL' ${fill}, 'wght' ${weight}, 'GRAD' ${grad}, 'opsz' ${opsz}`;
-    MockWethIcon.fetchVectorPath = async () => null;
+    MockWethIcon.lastFetchCall = null;
+    MockWethIcon.fetchVectorPath = async (name, options) => {
+        MockWethIcon.lastFetchCall = { name, options };
+        return null;
+    };
 
     const catalogMock = {
         families: FAMILIES,
         categories: { ui: 'Interface' },
         icons: [
-            { n: 'home', c: 'ui', t: 'home house', f: 255 },
+            { n: 'home', c: 'ui', t: 'home house', f: 255, v: 15 },
             { n: 'symbols_only', c: 'ui', t: 'symbols', f: 1 },
-            { n: 'twotone_only', c: 'ui', t: 'twotone', f: 128 },
+            { n: 'twotone_only', c: 'ui', t: 'twotone', f: 128, v: 9 },
             { n: 'legacy_no_mask', c: 'ui', t: 'legacy' }
         ]
     };
@@ -290,4 +294,24 @@ test('syncVariableAxesState disables #variableAxesControls for classic families 
     assert.equal(elements.iconGrad.disabled, false);
     assert.equal(elements.iconOpsz.disabled, false);
     assert.equal(elements.variableAxesHint.hidden, true);
+});
+
+test('getCurrentIconInstance and generate forward icon_version from catalog icon.v', () => {
+    const { context, elements } = loadStudioContext();
+
+    elements.iconFontFamily.value = 'Material Icons Two Tone';
+    elements.iconClass.value = 'twotone_only';
+    context.generate();
+
+    const instance = context.getCurrentIconInstance();
+    assert.equal(instance.icon_version, 9);
+    assert.equal(context.WETH_ICON.lastFetchCall.name, 'twotone_only');
+    assert.equal(context.WETH_ICON.lastFetchCall.options.family, 'Material Icons Two Tone');
+    assert.equal(context.WETH_ICON.lastFetchCall.options.version, 9);
+
+    // Icon without v in catalog falls back to null
+    elements.iconClass.value = 'symbols_only';
+    context.generate();
+    assert.equal(context.getCurrentIconInstance().icon_version, null);
+    assert.equal(context.WETH_ICON.lastFetchCall.options.version, null);
 });
