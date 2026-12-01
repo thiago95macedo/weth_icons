@@ -312,8 +312,16 @@ html, body {
     line-height: 1;
     margin-bottom: 8px;
     color: #05285B;
-    font-family: 'Material Symbols Outlined' !important;
-    font-weight: 300 !important;
+    font-family: var(--grid-icon-family, 'Material Symbols Outlined') !important;
+    font-weight: var(--grid-icon-weight, 300) !important;
+    font-variation-settings: var(--grid-icon-variations, 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24);
+    font-style: normal;
+    text-transform: none;
+    letter-spacing: normal;
+    word-wrap: normal;
+    direction: ltr;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'liga';
     pointer-events: none;
     display: inline-block;
     max-width: 48px;
@@ -526,6 +534,72 @@ html, body {
 
 .color-hex-text:focus {
     outline: none;
+}
+
+.control-select {
+    width: 100% !important;
+    height: 40px !important;
+    padding: 0 10px !important;
+    margin: 0 !important;
+    font-size: 1.3rem !important;
+    color: #1e293b !important;
+    background-color: #ffffff !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    cursor: pointer;
+}
+
+.control-select:focus {
+    border-color: #05285B !important;
+    box-shadow: 0 0 0 3px rgba(5, 40, 91, 0.1) !important;
+    outline: none;
+}
+
+.axes-controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    transition: opacity 0.15s ease;
+}
+
+.axes-controls-grid.is-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.axes-toggle-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 10px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    cursor: pointer;
+    font-size: 1.3rem;
+    font-weight: 500;
+    color: #334155;
+    user-select: none;
+}
+
+.axes-toggle-box input[type="checkbox"] {
+    margin: 0;
+    width: 16px;
+    height: 16px;
+    accent-color: #05285B;
+    cursor: pointer;
+}
+
+.axes-hint {
+    margin: 2px 0 0;
+    font-size: 1.15rem;
+    line-height: 1.4;
+    color: #64748b;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 6px 10px;
 }
 
 /* Action & Download Buttons */
