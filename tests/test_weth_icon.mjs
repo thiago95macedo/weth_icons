@@ -349,3 +349,18 @@ test('_drawScene draws icon_vector via Path2D without calling fillText', () => {
     assert.ok(calls.includes('fillPath:M575.8 255.5'));
     assert.equal(calls.includes('fillText'), false);
 });
+
+test('getVectorBoxRatio standardizes visual icon size across providers in canvas and SVG', async () => {
+    const WETH_ICON = loadWethIcon();
+    assert.equal(WETH_ICON.getVectorBoxRatio('material'), 0.70);
+    assert.equal(WETH_ICON.getVectorBoxRatio('fontawesome'), 0.56);
+    assert.equal(WETH_ICON.getVectorBoxRatio('simple'), 0.56);
+
+    const faIcon = new WETH_ICON({
+        icon_provider: 'fontawesome',
+        icon_class: 'house',
+        icon_vector: { viewBox: '0 0 576 512', d: 'M10 10Z' }
+    });
+    const svg = await faIcon.generateSVG(50);
+    assert.ok(svg.includes('x="11.00" y="11.00" width="28.00" height="28.00"'), `Expected 28.00px inner box (56%), got:\n${svg}`);
+});

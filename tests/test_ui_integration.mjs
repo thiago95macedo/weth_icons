@@ -399,6 +399,7 @@ test('index.html loads multi-provider catalogs and renders Material | Font Aweso
     for (const provider of ['material', 'fontawesome', 'simple']) {
         assert.ok(html.includes(`data-provider="${provider}"`), `Missing provider tab for ${provider}`);
     }
+    assert.equal(html.includes('id="topbarProviderLink"'), false, 'Top-right external provider button should be removed');
 });
 
 test('setProvider("fontawesome") switches families, disables variable axes, and filters FONTAWESOME_CATALOG', () => {

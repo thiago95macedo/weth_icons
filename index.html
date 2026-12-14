@@ -212,10 +212,6 @@
                 simple: { url: 'https://simpleicons.org/', label: 'Simple Icons', defaultIcon: 'github' }
             };
             const info = metaByProvider[provider];
-            const topLink = document.getElementById('topbarProviderLink');
-            if (topLink) topLink.href = info.url;
-            const topLabel = document.getElementById('topbarProviderLabel');
-            if (topLabel) topLabel.textContent = info.label;
             const siteLink = document.getElementById('iconSetWebsite');
             if (siteLink) {
                 siteLink.href = info.url;
@@ -671,12 +667,6 @@
             <button type="button" class="provider-tab" data-provider="fontawesome" onclick="setProvider('fontawesome')">Font Awesome</button>
             <button type="button" class="provider-tab" data-provider="simple" onclick="setProvider('simple')">Simple</button>
         </nav>
-        <div class="studio-top-actions">
-            <a id="topbarProviderLink" href="https://fonts.google.com/icons" target="_blank" class="btn-topbar">
-                <span class="material-symbols-outlined" style="font-size: 1.6rem;">open_in_new</span>
-                <span id="topbarProviderLabel">Google Fonts</span>
-            </a>
-        </div>
     </header>
 
     <div class="studio-layout">

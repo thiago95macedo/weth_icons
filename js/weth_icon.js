@@ -191,10 +191,14 @@ class WETH_ICON {
         return { scale, translateX, translateY };
     }
 
+    static getVectorBoxRatio(provider = "material") {
+        return (provider === "fontawesome" || provider === "simple") ? 0.56 : 0.70;
+    }
+
     _setVector(ctx = this._ctx) {
         if (!this.icon_vector || !Array.isArray(this.icon_vector.elements)) return;
         const width = parseInt(this.icon_width);
-        const iconSize = width * 0.70;
+        const iconSize = width * WETH_ICON.getVectorBoxRatio(this.icon_provider);
         const offset = (width - iconSize) / 2;
         const tr = WETH_ICON.computeVectorTransform(this.icon_vector.viewBox, offset, offset, iconSize);
 
@@ -589,8 +593,9 @@ class WETH_ICON {
         const is_height = (parseInt(this.icon_width) * 0.015 * scale).toFixed(2);
         const shadowBottomY = (size - parseFloat(is_height)).toFixed(2);
 
-        // Tamanho do ícone calibrado em 70% da moldura (ex: 35px para 50x50)
-        const iconSize = (size * 0.70).toFixed(2);
+        // Tamanho do ícone calibrado por provedor para equivalência visual na moldura
+        const ratio = WETH_ICON.getVectorBoxRatio(this.icon_provider);
+        const iconSize = (size * ratio).toFixed(2);
         const offset = ((size - parseFloat(iconSize)) / 2).toFixed(2);
 
         const effectiveWeight = this._getEffectiveWeight();
