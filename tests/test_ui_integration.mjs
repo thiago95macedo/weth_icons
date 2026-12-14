@@ -86,14 +86,22 @@ function loadStudioContext() {
         iconOpsz: createMockElement('iconOpsz', '24'),
         iconClass: createMockElement('iconClass', 'person'),
         iconFontColor: createMockElement('iconFontColor', '#FFFFFF'),
+        iconFontColorText: createMockElement('iconFontColorText', '#FFFFFF'),
         iconBackgroundColor: createMockElement('iconBackgroundColor', '#05285B'),
+        iconBackgroundColorText: createMockElement('iconBackgroundColorText', '#05285B'),
         icon: createMockElement('icon'),
         catalogGrid: createMockElement('catalogGrid'),
         catalogGridScroll: createMockElement('catalogGridScroll'),
         catalogCategories: createMockElement('catalogCategories'),
         catalogSearch: createMockElement('catalogSearch', ''),
-        catalogCounter: createMockElement('catalogCounter')
+        catalogCounter: createMockElement('catalogCounter'),
+        brandColorHint: createMockElement('brandColorHint'),
+        brandColorBadge: createMockElement('brandColorBadge'),
+        iconSetWebsite: createMockElement('iconSetWebsite'),
+        topbarProviderLink: createMockElement('topbarProviderLink'),
+        topbarProviderLabel: createMockElement('topbarProviderLabel')
     };
+    elements.brandColorHint.hidden = true;
 
     const createdLinks = [];
     const documentMock = {
@@ -165,11 +173,38 @@ function loadStudioContext() {
         ]
     };
 
+    const faCatalogMock = {
+        families: [
+            { id: 'fa-solid', name: 'Font Awesome Solid', bit: 1, variable: false },
+            { id: 'fa-regular', name: 'Font Awesome Regular', bit: 2, variable: false },
+            { id: 'fa-brands', name: 'Font Awesome Brands', bit: 4, variable: false }
+        ],
+        categories: { ui: 'Interface', brands: 'Marcas' },
+        icons: [
+            { n: 'house', l: 'House', c: 'ui', f: 1, t: 'house home', v: { '1': ['0 0 576 512', 'M575.8 255.5Z'] } },
+            { n: 'github', l: 'GitHub', c: 'brands', f: 4, t: 'github git', v: { '4': ['0 0 496 512', 'M165.9 397.4Z'] } }
+        ]
+    };
+
+    const simpleCatalogMock = {
+        families: [
+            { id: 'simple-icons', name: 'Simple Icons', bit: 1, variable: false }
+        ],
+        categories: { brands: 'Marcas' },
+        icons: [
+            { n: 'github', l: 'GitHub', c: 'brands', f: 1, t: 'github git', hex: '181717', d: 'M12 .297Z' },
+            { n: 'googlecloud', l: 'Google Cloud', c: 'brands', f: 1, t: 'google cloud', hex: '4285F4', d: 'M12.1 2.1Z' }
+        ]
+    };
+
     const context = {
         console,
         document: documentMock,
         WETH_ICON: MockWethIcon,
         MATERIAL_ICONS_CATALOG: catalogMock,
+        MATERIAL_VECTORS_DEFAULT: { home: 'M160-120Z' },
+        FONTAWESOME_CATALOG: faCatalogMock,
+        SIMPLE_ICONS_CATALOG: simpleCatalogMock,
         Blob,
         URL: {
             createObjectURL: () => 'blob:mock-svg',
@@ -351,4 +386,66 @@ test('downloadPNG(128), downloadPNGHi()/downloadPNG(512) and downloadSVG() use e
 
     await context.downloadSVG();
     assert.equal(createdLinks.at(-1).download, 'icon.svg');
+});
+
+test('index.html loads multi-provider catalogs and renders Material | Font Awesome | Simple tabs', () => {
+    for (const scriptSrc of [
+        'js/material_vectors_default.js',
+        'js/fontawesome_catalog.js',
+        'js/simple_icons_catalog.js'
+    ]) {
+        assert.ok(html.includes(scriptSrc), `Missing script tag for ${scriptSrc}`);
+    }
+    for (const provider of ['material', 'fontawesome', 'simple']) {
+        assert.ok(html.includes(`data-provider="${provider}"`), `Missing provider tab for ${provider}`);
+    }
+});
+
+test('setProvider("fontawesome") switches families, disables variable axes, and filters FONTAWESOME_CATALOG', () => {
+    const { context, elements } = loadStudioContext();
+    context.setProvider('fontawesome');
+
+    assert.equal(vm.runInContext('activeProvider', context), 'fontawesome');
+    assert.equal(elements.variableAxesControls.classList.contains('is-disabled'), true);
+    assert.equal(elements.iconFill.disabled, true);
+    const names = vm.runInContext('filteredIcons.map(i => i.n)', context);
+    assert.deepEqual(names, ['house']);
+
+    elements.iconFontFamily.value = 'Font Awesome Brands';
+    context.onFamilyChange();
+    const brandNames = vm.runInContext('filteredIcons.map(i => i.n)', context);
+    assert.deepEqual(brandNames, ['github']);
+});
+
+test('setProvider("simple") renders inline SVG cards and applyBrandColor updates background and font colors', () => {
+    const { context, elements } = loadStudioContext();
+    context.setProvider('simple');
+
+    assert.equal(vm.runInContext('activeProvider', context), 'simple');
+    assert.equal(elements.catalogGrid.children.length > 0, true);
+    const firstCard = elements.catalogGrid.children[0].children[0];
+    assert.ok(firstCard.innerHTML.includes('class="icon-card-svg"'), 'Expected inline SVG card for Simple Icons');
+    assert.equal(elements.brandColorHint.hidden, false);
+
+    context.applyBrandColor('bg');
+    assert.equal(elements.iconBackgroundColor.value.toUpperCase(), '#181717');
+    assert.equal(elements.iconBackgroundColorText.value.toUpperCase(), '#181717');
+});
+
+test('getCurrentIconInstance forwards icon_provider and icon_vector for fontawesome and simple', () => {
+    const { context, elements } = loadStudioContext();
+
+    context.setProvider('fontawesome');
+    elements.iconClass.value = 'house';
+    let instance = context.getCurrentIconInstance();
+    assert.equal(instance.icon_provider, 'fontawesome');
+    assert.equal(instance.icon_vector.viewBox, '0 0 576 512');
+    assert.equal(instance.icon_vector.d, 'M575.8 255.5Z');
+
+    context.setProvider('simple');
+    elements.iconClass.value = 'googlecloud';
+    instance = context.getCurrentIconInstance();
+    assert.equal(instance.icon_provider, 'simple');
+    assert.equal(instance.icon_vector.viewBox, '0 0 24 24');
+    assert.equal(instance.icon_vector.d, 'M12.1 2.1Z');
 });

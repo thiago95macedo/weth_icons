@@ -19,10 +19,15 @@
     <link rel="stylesheet" type="text/css"
         href="https://fonts.googleapis.com/css2?family=Material+Icons&family=Material+Icons+Outlined&family=Material+Icons+Round&family=Material+Icons+Sharp&family=Material+Icons+Two+Tone&display=block">
     <script type="text/javascript" src="js/material_icons_catalog.js"></script>
+    <script type="text/javascript" defer src="js/material_vectors_default.js"></script>
+    <script type="text/javascript" defer src="js/fontawesome_catalog.js"></script>
+    <script type="text/javascript" defer src="js/simple_icons_catalog.js"></script>
     <script type="text/javascript" src="js/weth_icon.js"></script>
 
     <script>
         let currentIcon = null;
+        let activeProvider = 'material';
+        let currentBrandHex = null;
         let currentCategory = 'all';
         let searchQuery = '';
         let renderedCount = 0;
@@ -59,6 +64,12 @@
             'transit': 'directions_car',
             'travel': 'flight',
             'ui': 'widgets',
+            'brands': 'verified',
+            'arrows': 'swap_horiz',
+            'files': 'folder',
+            'media': 'play_circle',
+            'security': 'shield',
+            'other': 'category',
             // Fallbacks de compatibilidade legada
             'action': 'bolt',
             'alert': 'warning',
@@ -93,16 +104,49 @@
             });
         });
 
+        function getActiveCatalog(provider = activeProvider) {
+            if (provider === 'fontawesome') {
+                return (typeof FONTAWESOME_CATALOG !== 'undefined') ? FONTAWESOME_CATALOG : null;
+            }
+            if (provider === 'simple') {
+                return (typeof SIMPLE_ICONS_CATALOG !== 'undefined') ? SIMPLE_ICONS_CATALOG : null;
+            }
+            return (typeof MATERIAL_ICONS_CATALOG !== 'undefined') ? MATERIAL_ICONS_CATALOG : null;
+        }
+
+        function getProviderFamilies(provider = activeProvider) {
+            const cat = getActiveCatalog(provider);
+            if (cat && Array.isArray(cat.families) && cat.families.length > 0) {
+                return cat.families;
+            }
+            if (provider === 'fontawesome') {
+                return [
+                    { id: 'fa-solid', name: 'Font Awesome Solid', bit: 1, variable: false },
+                    { id: 'fa-regular', name: 'Font Awesome Regular', bit: 2, variable: false },
+                    { id: 'fa-brands', name: 'Font Awesome Brands', bit: 4, variable: false }
+                ];
+            }
+            if (provider === 'simple') {
+                return [{ id: 'simple-icons', name: 'Simple Icons', bit: 1, variable: false }];
+            }
+            return (typeof WETH_ICON !== 'undefined' && Array.isArray(WETH_ICON.FAMILIES))
+                ? WETH_ICON.FAMILIES
+                : FAMILY_REGISTRY_FALLBACK;
+        }
+
         function getActiveFamilyName() {
             const select = document.getElementById('iconFontFamily');
             return select ? select.value : 'Material Symbols Outlined';
         }
 
         function resolveFamilyConfig(familyName) {
-            if (typeof WETH_ICON !== 'undefined' && typeof WETH_ICON.getFamilyConfig === 'function') {
+            const providerFams = getProviderFamilies();
+            const found = providerFams.find(f => f.name === familyName);
+            if (found) return found;
+            if (activeProvider === 'material' && typeof WETH_ICON !== 'undefined' && typeof WETH_ICON.getFamilyConfig === 'function') {
                 return WETH_ICON.getFamilyConfig(familyName);
             }
-            return FAMILY_REGISTRY_FALLBACK.find(f => f.name === familyName) || FAMILY_REGISTRY_FALLBACK[0];
+            return providerFams[0] || FAMILY_REGISTRY_FALLBACK[0];
         }
 
         function resolveVariationSettings(axes) {
@@ -126,9 +170,81 @@
             };
         }
 
+        function rebuildFamilySelector(provider = activeProvider) {
+            const select = document.getElementById('iconFontFamily');
+            if (!select) return;
+            const families = getProviderFamilies(provider);
+            if (provider === 'material') {
+                select.innerHTML = `
+                    <optgroup label="Material Symbols (Variável)">
+                        <option value="Material Symbols Outlined" selected>Material Symbols Outlined</option>
+                        <option value="Material Symbols Rounded">Material Symbols Rounded</option>
+                        <option value="Material Symbols Sharp">Material Symbols Sharp</option>
+                    </optgroup>
+                    <optgroup label="Material Icons (Clássico)">
+                        <option value="Material Icons">Material Icons (Filled)</option>
+                        <option value="Material Icons Outlined">Material Icons Outlined</option>
+                        <option value="Material Icons Round">Material Icons Round</option>
+                        <option value="Material Icons Sharp">Material Icons Sharp</option>
+                        <option value="Material Icons Two Tone">Material Icons Two Tone</option>
+                    </optgroup>
+                `;
+            } else {
+                select.innerHTML = families
+                    .map((f, idx) => `<option value="${f.name}"${idx === 0 ? ' selected' : ''}>${f.name}</option>`)
+                    .join('');
+            }
+            select.value = families[0] ? families[0].name : '';
+        }
+
+        function setProvider(provider) {
+            if (!['material', 'fontawesome', 'simple'].includes(provider)) return;
+            activeProvider = provider;
+            currentCategory = 'all';
+
+            document.querySelectorAll('.provider-tab').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.provider === provider);
+            });
+
+            const metaByProvider = {
+                material: { url: 'https://fonts.google.com/icons', label: 'Google Fonts', defaultIcon: 'person' },
+                fontawesome: { url: 'https://fontawesome.com/search?ic=free-collection', label: 'Font Awesome', defaultIcon: 'house' },
+                simple: { url: 'https://simpleicons.org/', label: 'Simple Icons', defaultIcon: 'github' }
+            };
+            const info = metaByProvider[provider];
+            const topLink = document.getElementById('topbarProviderLink');
+            if (topLink) topLink.href = info.url;
+            const topLabel = document.getElementById('topbarProviderLabel');
+            if (topLabel) topLabel.textContent = info.label;
+            const siteLink = document.getElementById('iconSetWebsite');
+            if (siteLink) {
+                siteLink.href = info.url;
+                siteLink.title = `Abrir no ${info.label}`;
+            }
+
+            rebuildFamilySelector(provider);
+            renderCategories();
+
+            const catalog = getActiveCatalog(provider);
+            const input = document.getElementById('iconClass');
+            if (input && catalog && Array.isArray(catalog.icons) && catalog.icons.length > 0) {
+                const currentVal = input.value.trim();
+                const exists = catalog.icons.some(i => i.n === currentVal);
+                if (!exists) {
+                    const preferred = catalog.icons.find(i => i.n === info.defaultIcon) || catalog.icons[0];
+                    input.value = preferred.n;
+                }
+            }
+
+            syncVariableAxesState();
+            updateGridTypography();
+            filterIcons();
+            generate();
+        }
+
         function syncVariableAxesState() {
             const cfg = resolveFamilyConfig(getActiveFamilyName());
-            const isVariable = Boolean(cfg.variable);
+            const isVariable = activeProvider === 'material' && Boolean(cfg.variable);
 
             const container = document.getElementById('variableAxesControls');
             if (container) {
@@ -180,21 +296,36 @@
         function getCurrentIconInstance() {
             let iconValue = document.getElementById('iconClass').value.trim();
             if (!iconValue) {
-                iconValue = 'person';
+                iconValue = activeProvider === 'simple' ? 'github' : (activeProvider === 'fontawesome' ? 'house' : 'person');
             }
             const cfg = resolveFamilyConfig(getActiveFamilyName());
             const axes = getAxisValues();
-            const iconMeta = (typeof MATERIAL_ICONS_CATALOG !== 'undefined' && Array.isArray(MATERIAL_ICONS_CATALOG.icons))
-                ? MATERIAL_ICONS_CATALOG.icons.find(i => i.n === iconValue)
+            const catalog = getActiveCatalog();
+            const iconMeta = (catalog && Array.isArray(catalog.icons))
+                ? catalog.icons.find(i => i.n === iconValue)
                 : null;
+
+            let iconVector = null;
+            if (activeProvider === 'fontawesome' && iconMeta && iconMeta.v) {
+                const bitKey = String(cfg.bit || 1);
+                const pair = iconMeta.v[bitKey] || Object.values(iconMeta.v)[0];
+                if (Array.isArray(pair) && pair.length === 2) {
+                    iconVector = { viewBox: pair[0], d: pair[1] };
+                }
+            } else if (activeProvider === 'simple' && iconMeta && iconMeta.d) {
+                iconVector = { viewBox: '0 0 24 24', d: iconMeta.d };
+            }
+
             return new WETH_ICON({
+                'icon_provider': activeProvider,
+                'icon_vector': iconVector,
                 'font_color': document.getElementById('iconFontColor').value,
                 'font_family': cfg.name,
                 'font_weight': cfg.variable ? axes.weight : '400',
                 'icon_fill': axes.fill,
                 'icon_grad': axes.grad,
                 'icon_opsz': axes.opsz,
-                'icon_version': (iconMeta && iconMeta.v != null) ? iconMeta.v : null,
+                'icon_version': (iconMeta && iconMeta.v != null && typeof iconMeta.v !== 'object') ? iconMeta.v : null,
                 'icon_background': document.getElementById('iconBackgroundColor').value,
                 'icon_class': iconValue,
                 'icon_width': '200',
@@ -202,11 +333,51 @@
             });
         }
 
+        function updateBrandColorHint() {
+            const hint = document.getElementById('brandColorHint');
+            const badge = document.getElementById('brandColorBadge');
+            if (!hint) return;
+            if (activeProvider !== 'simple') {
+                currentBrandHex = null;
+                hint.hidden = true;
+                return;
+            }
+            const catalog = getActiveCatalog('simple');
+            const iconValue = document.getElementById('iconClass').value.trim();
+            const iconMeta = (catalog && Array.isArray(catalog.icons))
+                ? catalog.icons.find(i => i.n === iconValue)
+                : null;
+            if (iconMeta && iconMeta.hex) {
+                currentBrandHex = `#${String(iconMeta.hex).replace(/^#/, '').toUpperCase()}`;
+                if (badge) {
+                    badge.textContent = currentBrandHex;
+                    badge.style.backgroundColor = currentBrandHex;
+                }
+                hint.hidden = false;
+            } else {
+                currentBrandHex = null;
+                hint.hidden = true;
+            }
+        }
+
+        function applyBrandColor(target = 'bg') {
+            if (!currentBrandHex) return;
+            if (target === 'bg') {
+                document.getElementById('iconBackgroundColor').value = currentBrandHex;
+                document.getElementById('iconBackgroundColorText').value = currentBrandHex;
+            } else {
+                document.getElementById('iconFontColor').value = currentBrandHex;
+                document.getElementById('iconFontColorText').value = currentBrandHex;
+            }
+            generate();
+        }
+
         function generate() {
             document.getElementById("icon").innerHTML = '';
             currentIcon = getCurrentIconInstance();
+            updateBrandColorHint();
             currentIcon.draw("icon");
-            if (typeof WETH_ICON.fetchVectorPath === 'function') {
+            if (activeProvider === 'material' && typeof WETH_ICON.fetchVectorPath === 'function') {
                 WETH_ICON.fetchVectorPath(currentIcon.icon_class, {
                     family: currentIcon.font_family,
                     weight: currentIcon.font_weight || '300',
@@ -251,22 +422,24 @@
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
-        function initCatalog() {
-            if (typeof MATERIAL_ICONS_CATALOG === 'undefined') return;
-
+        function renderCategories() {
+            const catalog = getActiveCatalog();
             const categoriesContainer = document.getElementById('catalogCategories');
-            categoriesContainer.innerHTML = '';
+            if (!categoriesContainer || !catalog) return;
 
-            // Item "Todos"
-            const allItem = createCategoryItem('all', 'Todos', true);
+            categoriesContainer.innerHTML = '';
+            const allItem = createCategoryItem('all', 'Todos', currentCategory === 'all');
             categoriesContainer.appendChild(allItem);
 
-            // Categorias com uma única palavra
-            for (const [code, label] of Object.entries(MATERIAL_ICONS_CATALOG.categories)) {
-                const item = createCategoryItem(code, label, false);
+            for (const [code, label] of Object.entries(catalog.categories || {})) {
+                const item = createCategoryItem(code, label, currentCategory === code);
                 categoriesContainer.appendChild(item);
             }
+        }
 
+        function initCatalog() {
+            if (!getActiveCatalog()) return;
+            renderCategories();
             filterIcons();
 
             // Scroll infinito no container da grade com margem antecipada
@@ -321,12 +494,13 @@
         }
 
         function filterIcons() {
-            if (typeof MATERIAL_ICONS_CATALOG === 'undefined') return;
+            const catalog = getActiveCatalog();
+            if (!catalog || !Array.isArray(catalog.icons)) return;
 
             const familyCfg = resolveFamilyConfig(getActiveFamilyName());
             const familyBit = familyCfg.bit || 1;
 
-            filteredIcons = MATERIAL_ICONS_CATALOG.icons.filter(icon => {
+            filteredIcons = catalog.icons.filter(icon => {
                 const supportsFamily = (typeof icon.f === 'number') ? ((icon.f & familyBit) !== 0) : true;
                 if (!supportsFamily) return false;
 
@@ -334,7 +508,7 @@
                 if (!matchesCategory) return false;
 
                 if (!searchQuery) return true;
-                return icon.n.includes(searchQuery) || icon.t.includes(searchQuery);
+                return icon.n.includes(searchQuery) || (icon.l && icon.l.toLowerCase().includes(searchQuery)) || (icon.t && icon.t.includes(searchQuery));
             });
 
             // Reseta a barra de rolagem ao trocar de categoria ou busca
@@ -376,17 +550,33 @@
 
             const currentVal = document.getElementById('iconClass').value.trim() || 'person';
             const nextChunk = filteredIcons.slice(renderedCount, renderedCount + size);
+            const activeBitKey = String(resolveFamilyConfig(getActiveFamilyName()).bit || 1);
 
             for (const icon of nextChunk) {
                 const card = document.createElement('div');
                 card.className = 'icon-card' + (icon.n === currentVal ? ' active' : '');
                 card.dataset.name = icon.n;
-                card.title = icon.n;
+                card.title = icon.l || icon.n;
 
-                card.innerHTML = `
-                    <span class="icon-card-glyph">${icon.n}</span>
-                    <span class="icon-card-name">${icon.n}</span>
-                `;
+                if (activeProvider === 'fontawesome' && icon.v) {
+                    const pair = icon.v[activeBitKey] || Object.values(icon.v)[0];
+                    const vb = pair ? pair[0] : '0 0 512 512';
+                    const d = pair ? pair[1] : '';
+                    card.innerHTML = `
+                        <svg class="icon-card-svg" viewBox="${vb}" aria-hidden="true"><path d="${d}"/></svg>
+                        <span class="icon-card-name">${icon.n}</span>
+                    `;
+                } else if (activeProvider === 'simple' && icon.d) {
+                    card.innerHTML = `
+                        <svg class="icon-card-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="${icon.d}"/></svg>
+                        <span class="icon-card-name">${icon.l || icon.n}</span>
+                    `;
+                } else {
+                    card.innerHTML = `
+                        <span class="icon-card-glyph">${icon.n}</span>
+                        <span class="icon-card-name">${icon.n}</span>
+                    `;
+                }
 
                 card.onclick = () => selectIcon(icon.n);
                 fragment.appendChild(card);
@@ -476,10 +666,15 @@
                 Gerador de Ícones
             </h1>
         </div>
+        <nav class="provider-tabs" aria-label="Provedores de ícones">
+            <button type="button" class="provider-tab active" data-provider="material" onclick="setProvider('material')">Material</button>
+            <button type="button" class="provider-tab" data-provider="fontawesome" onclick="setProvider('fontawesome')">Font Awesome</button>
+            <button type="button" class="provider-tab" data-provider="simple" onclick="setProvider('simple')">Simple</button>
+        </nav>
         <div class="studio-top-actions">
-            <a href="https://fonts.google.com/icons" target="_blank" class="btn-topbar">
+            <a id="topbarProviderLink" href="https://fonts.google.com/icons" target="_blank" class="btn-topbar">
                 <span class="material-symbols-outlined" style="font-size: 1.6rem;">open_in_new</span>
-                <span>Google Fonts</span>
+                <span id="topbarProviderLabel">Google Fonts</span>
             </a>
         </div>
     </header>
@@ -610,6 +805,13 @@
                             <input type="color" id="iconFontColor" value="#FFFFFF" oninput="updateColorFromPicker('font')">
                             <input type="text" id="iconFontColorText" value="#FFFFFF" class="color-hex-text" maxlength="7" oninput="updateColorFromText('font')">
                         </div>
+                    </div>
+                </div>
+                <div id="brandColorHint" class="brand-color-hint" hidden>
+                    <span class="brand-color-label">Cor oficial da marca: <strong id="brandColorBadge" class="brand-color-badge">#000000</strong></span>
+                    <div class="brand-color-actions">
+                        <button type="button" class="btn-brand-color" onclick="applyBrandColor('bg')">Aplicar no Fundo</button>
+                        <button type="button" class="btn-brand-color" onclick="applyBrandColor('font')">Aplicar no Ícone</button>
                     </div>
                 </div>
             </div>
