@@ -243,3 +243,109 @@ test('_draw and exportPNG attach canvas to DOM before _drawScene and exportPNG c
     assert.equal(png, 'data:image/png;base64,ok');
     assert.deepEqual(events, ['body.appendChild', 'fillText', 'body.removeChild']);
 });
+
+test('computeVectorTransform preserves aspect ratio and centers non-square viewBox', () => {
+    const WETH_ICON = loadWethIcon();
+    const tr = WETH_ICON.computeVectorTransform('0 0 576 512', 30, 30, 140);
+    assert.ok(Math.abs(tr.scale - (140 / 576)) < 1e-6);
+    assert.equal(tr.translateX, 30);
+    const expectedH = 512 * (140 / 576);
+    const expectedY = 30 + (140 - expectedH) / 2;
+    assert.ok(Math.abs(tr.translateY - expectedY) < 1e-6);
+});
+
+test('generateSVG with icon_vector renders SVG 50x50 synchronously without fetch', async () => {
+    let fetchCalled = false;
+    const WETH_ICON = loadWethIcon({
+        fetch: async () => {
+            fetchCalled = true;
+            throw new Error('fetch should not be called');
+        }
+    });
+
+    const icon = new WETH_ICON({
+        icon_provider: 'simple',
+        icon_class: 'github',
+        font_color: '#FFFFFF',
+        icon_background: '#181717',
+        icon_vector: {
+            viewBox: '0 0 24 24',
+            d: 'M12 2L2 22h20z'
+        }
+    });
+
+    const svg = await icon.generateSVG(50);
+    assert.equal(fetchCalled, false);
+    assert.ok(svg.includes('viewBox="0 0 50 50"'));
+    assert.ok(svg.includes('viewBox="0 0 24 24"'));
+    assert.ok(svg.includes('preserveAspectRatio="xMidYMid meet"'));
+    assert.ok(svg.includes('d="M12 2L2 22h20z"'));
+    assert.ok(svg.includes('fill="#FFFFFF"'));
+});
+
+test('fetchVectorPath uses MATERIAL_VECTORS_DEFAULT without network fetch when default axes match', async () => {
+    let fetchCalled = false;
+    const WETH_ICON = loadWethIcon({
+        MATERIAL_VECTORS_DEFAULT: {
+            home: 'M160-120v-480l320-240 320 240v480H560v-280H400v280H160Z'
+        },
+        fetch: async () => {
+            fetchCalled = true;
+            throw new Error('fetch should not be called');
+        }
+    });
+
+    const vec = await WETH_ICON.fetchVectorPath('home', {
+        family: 'Material Symbols Outlined',
+        weight: '300',
+        fill: '0',
+        grad: '0',
+        opsz: '24'
+    });
+
+    assert.equal(fetchCalled, false);
+    assert.equal(vec.viewBox, '0 -960 960 960');
+    assert.equal(vec.d, 'M160-120v-480l320-240 320 240v480H560v-280H400v280H160Z');
+});
+
+test('_drawScene draws icon_vector via Path2D without calling fillText', () => {
+    const calls = [];
+    class MockPath2D {
+        constructor(d) {
+            this.d = d;
+            calls.push(`Path2D:${d}`);
+        }
+    }
+    const mockCtx = {
+        clearRect: () => {},
+        save: () => { calls.push('save'); },
+        restore: () => { calls.push('restore'); },
+        translate: (x, y) => { calls.push(`translate:${x.toFixed(1)},${y.toFixed(1)}`); },
+        scale: (sx, sy) => { calls.push(`scale:${sx.toFixed(3)},${sy.toFixed(3)}`); },
+        beginPath: () => {},
+        moveTo: () => {},
+        lineTo: () => {},
+        arcTo: () => {},
+        clip: () => {},
+        fill: (arg) => { if (arg instanceof MockPath2D) calls.push(`fillPath:${arg.d}`); },
+        fillRect: () => {},
+        fillText: () => { calls.push('fillText'); },
+        createLinearGradient: () => ({ addColorStop: () => {} })
+    };
+    const WETH_ICON = loadWethIcon({ Path2D: MockPath2D });
+
+    const icon = new WETH_ICON({
+        icon_provider: 'fontawesome',
+        icon_class: 'house',
+        font_color: '#FFFFFF',
+        icon_vector: {
+            viewBox: '0 0 576 512',
+            d: 'M575.8 255.5'
+        }
+    });
+
+    icon._drawScene(mockCtx);
+    assert.ok(calls.includes('Path2D:M575.8 255.5'));
+    assert.ok(calls.includes('fillPath:M575.8 255.5'));
+    assert.equal(calls.includes('fillText'), false);
+});

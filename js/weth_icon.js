@@ -27,6 +27,8 @@ class WETH_ICON {
         this.icon_grad = "0";
         this.icon_opsz = "24";
         this.icon_version = null;
+        this.icon_provider = "material";
+        this.icon_vector = null;
         this.icon_background = "#05285B";
         this.icon_class = "person";
         this.icon_width = "200"; // Tamanho fixo do ícone
@@ -43,6 +45,8 @@ class WETH_ICON {
             // Aplica as configurações, mantendo os tamanhos fixos
             Object.assign(this, settingsCopy);
         }
+
+        this.icon_vector = WETH_ICON._normalizeIconVector(this.icon_vector);
 
         if (!("icon_text" in (settings || {}))) {
             this.icon_class = this._normalizeIconClass(this.icon_class);
@@ -105,7 +109,11 @@ class WETH_ICON {
 
     _drawScene(ctx) {
         this._setBackground(ctx);
-        this._setText(ctx);
+        if (this.icon_vector) {
+            this._setVector(ctx);
+        } else {
+            this._setText(ctx);
+        }
         this._setInlineShadow(ctx);
         this._setGradient(ctx);
     }
@@ -147,6 +155,66 @@ class WETH_ICON {
         ctx.clip();
         ctx.fillStyle = this.icon_background;
         ctx.fill();
+    }
+
+    static _normalizeIconVector(vector) {
+        if (!vector || typeof vector !== "object") return null;
+        const viewBox = vector.viewBox || "0 0 24 24";
+        if (Array.isArray(vector.elements) && vector.elements.length > 0) {
+            const firstPath = vector.elements.find(el => el.tag === "path" && el.attrs && el.attrs.d);
+            return {
+                viewBox,
+                elements: vector.elements,
+                d: vector.d || (firstPath ? firstPath.attrs.d : undefined)
+            };
+        }
+        if (typeof vector.d === "string" && vector.d.trim().length > 0) {
+            return {
+                viewBox,
+                elements: [{ tag: "path", attrs: { d: vector.d } }],
+                d: vector.d
+            };
+        }
+        return null;
+    }
+
+    static computeVectorTransform(viewBox, boxX, boxY, boxSize) {
+        const parts = String(viewBox || "0 0 24 24").trim().split(/[\s,]+/).map(Number);
+        const [minX, minY, vbW, vbH] = (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0)
+            ? parts
+            : [0, 0, 24, 24];
+        const scale = Math.min(boxSize / vbW, boxSize / vbH);
+        const drawW = vbW * scale;
+        const drawH = vbH * scale;
+        const translateX = boxX + (boxSize - drawW) / 2 - minX * scale;
+        const translateY = boxY + (boxSize - drawH) / 2 - minY * scale;
+        return { scale, translateX, translateY };
+    }
+
+    _setVector(ctx = this._ctx) {
+        if (!this.icon_vector || !Array.isArray(this.icon_vector.elements)) return;
+        const width = parseInt(this.icon_width);
+        const iconSize = width * 0.70;
+        const offset = (width - iconSize) / 2;
+        const tr = WETH_ICON.computeVectorTransform(this.icon_vector.viewBox, offset, offset, iconSize);
+
+        ctx.save();
+        ctx.translate(tr.translateX, tr.translateY);
+        ctx.scale(tr.scale, tr.scale);
+        for (const el of this.icon_vector.elements) {
+            if (el.tag !== "path" || !el.attrs || !el.attrs.d || typeof Path2D === "undefined") {
+                continue;
+            }
+            ctx.save();
+            const op = parseFloat(el.attrs["fill-opacity"] ?? el.attrs.opacity ?? "1");
+            if (Number.isFinite(op) && op < 1) {
+                ctx.globalAlpha *= op;
+            }
+            ctx.fillStyle = this.font_color;
+            ctx.fill(new Path2D(el.attrs.d));
+            ctx.restore();
+        }
+        ctx.restore();
     }
 
     _setText(ctx = this._ctx) {
@@ -430,6 +498,30 @@ class WETH_ICON {
         };
     }
 
+    static getLocalMaterialVector(iconName, opts = {}) {
+        if (typeof MATERIAL_VECTORS_DEFAULT === "undefined" || !MATERIAL_VECTORS_DEFAULT) {
+            return null;
+        }
+        const family = opts.family || "Material Symbols Outlined";
+        const weight = String(opts.weight || "300");
+        const fill = String(opts.fill ?? "0");
+        const grad = String(opts.grad ?? "0");
+        const opsz = String(opts.opsz || "24");
+        if (family !== "Material Symbols Outlined" || weight !== "300" || fill !== "0" || grad !== "0" || opsz !== "24") {
+            return null;
+        }
+        const cleanName = String(iconName || "").trim().toLowerCase();
+        const d = MATERIAL_VECTORS_DEFAULT[cleanName];
+        if (typeof d === "string" && d.length > 0) {
+            return {
+                viewBox: "0 -960 960 960",
+                elements: [{ tag: "path", attrs: { d } }],
+                d
+            };
+        }
+        return null;
+    }
+
     static async fetchVectorPath(iconName, optionsOrWeight = "300") {
         if (!iconName) iconName = "person";
         const cleanName = iconName.trim().toLowerCase();
@@ -455,6 +547,18 @@ class WETH_ICON {
         }
         if (WETH_ICON._vectorCache[cacheKey]) {
             return WETH_ICON._vectorCache[cacheKey];
+        }
+
+        const localVector = WETH_ICON.getLocalMaterialVector(cleanName, {
+            family: family.name,
+            weight,
+            fill,
+            grad,
+            opsz
+        });
+        if (localVector) {
+            WETH_ICON._vectorCache[cacheKey] = localVector;
+            return localVector;
         }
 
         const urls = WETH_ICON.buildGstaticUrls(cleanName, family.name, { weight, fill, grad, opsz, version });
@@ -490,7 +594,7 @@ class WETH_ICON {
         const offset = ((size - parseFloat(iconSize)) / 2).toFixed(2);
 
         const effectiveWeight = this._getEffectiveWeight();
-        const iconVector = await WETH_ICON.fetchVectorPath(this.icon_class, {
+        const iconVector = this.icon_vector || await WETH_ICON.fetchVectorPath(this.icon_class, {
             family: this.font_family,
             weight: effectiveWeight,
             fill: this.icon_fill,
@@ -507,7 +611,7 @@ class WETH_ICON {
                 return `<${el.tag} ${attrPairs.join(" ")}/>`;
             }).join("\n            ");
             iconSvgContent = `
-        <svg x="${offset}" y="${offset}" width="${iconSize}" height="${iconSize}" viewBox="${iconVector.viewBox}">
+        <svg x="${offset}" y="${offset}" width="${iconSize}" height="${iconSize}" viewBox="${iconVector.viewBox}" preserveAspectRatio="xMidYMid meet">
             ${innerElements}
         </svg>`;
         } else {
