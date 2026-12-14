@@ -1,5 +1,13 @@
 import unittest
-from scripts.sync_catalog import compute_family_mask, build_catalog, FAMILIES
+from scripts.sync_catalog import (
+    compute_family_mask,
+    build_catalog,
+    FAMILIES,
+    extract_svg_vector,
+    build_fontawesome_catalog,
+    build_simple_icons_catalog,
+    build_material_default_vectors,
+)
 
 
 class TestSyncCatalog(unittest.TestCase):
@@ -153,6 +161,72 @@ class TestSyncCatalog(unittest.TestCase):
         # code_icons faz OR com bit 1 no registro existente
         self.assertEqual(by_name["classic_plus_codepoint"]["f"], 248 | 1)
         self.assertEqual(by_name["classic_plus_codepoint"]["v"], 4)
+
+    def test_extract_svg_vector_parses_viewbox_and_path(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><path d="M10 10L20 20Z"/></svg>'
+        result = extract_svg_vector(svg)
+        self.assertEqual(result, ("0 0 576 512", "M10 10L20 20Z"))
+
+    def test_build_fontawesome_catalog_filters_free_styles_only(self):
+        icons_meta = {
+            "house": {
+                "label": "House",
+                "styles": ["solid", "duotone"],
+                "free": ["solid"],
+                "search": {"terms": ["home", "building"]},
+            },
+            "github": {
+                "label": "GitHub",
+                "styles": ["brands"],
+                "free": ["brands"],
+                "search": {"terms": ["git", "code"]},
+            },
+            "pro_only": {
+                "label": "Pro Only",
+                "styles": ["duotone"],
+                "free": [],
+                "search": {"terms": []},
+            },
+        }
+        svg_map = {
+            ("solid", "house"): ("0 0 576 512", "M575.8 255.5Z"),
+            ("brands", "github"): ("0 0 496 512", "M165.9 397.4Z"),
+        }
+        catalog = build_fontawesome_catalog(icons_meta, svg_map)
+        self.assertEqual([f["id"] for f in catalog["families"]], ["fa-solid", "fa-regular", "fa-brands"])
+        by_name = {i["n"]: i for i in catalog["icons"]}
+        self.assertIn("house", by_name)
+        self.assertEqual(by_name["house"]["f"], 1)
+        self.assertEqual(by_name["house"]["v"]["1"], ["0 0 576 512", "M575.8 255.5Z"])
+        self.assertIn("github", by_name)
+        self.assertEqual(by_name["github"]["f"], 4)
+        self.assertEqual(by_name["github"]["c"], "brands")
+        self.assertNotIn("pro_only", by_name)
+
+    def test_build_simple_icons_catalog_includes_hex_and_path(self):
+        icons_list = [
+            {"title": "GitHub", "slug": "github", "hex": "181717"},
+            {"title": "Google Cloud", "slug": "googlecloud", "hex": "4285F4"},
+        ]
+        svg_map = {
+            "github": ("0 0 24 24", "M12 .297cZ"),
+            "googlecloud": ("0 0 24 24", "M12.1 2.1Z"),
+        }
+        catalog = build_simple_icons_catalog(icons_list, svg_map)
+        self.assertEqual(catalog["categories"], {"brands": "Marcas"})
+        by_name = {i["n"]: i for i in catalog["icons"]}
+        self.assertEqual(by_name["github"]["hex"], "181717")
+        self.assertEqual(by_name["github"]["d"], "M12 .297cZ")
+        self.assertEqual(by_name["github"]["l"], "GitHub")
+        self.assertEqual(by_name["googlecloud"]["hex"], "4285F4")
+
+    def test_build_material_default_vectors_extracts_paths(self):
+        svg_map = {
+            "home": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="M160-120Z"/></svg>',
+            "broken": '<svg></svg>',
+        }
+        vectors = build_material_default_vectors(svg_map)
+        self.assertEqual(vectors, {"home": "M160-120Z"})
 
 
 if __name__ == "__main__":
